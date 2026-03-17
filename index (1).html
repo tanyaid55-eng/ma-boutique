@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Paiement — Mon Business</title>
+
+  <!-- FedaPay SDK -->
+  <script src="https://cdn.fedapay.com/checkout.js?v=1.1.7"></script>
+
+  <!-- ═══════════════════════════════════════════
+       CONFIGURATION — Modifiez uniquement ici
+  ══════════════════════════════════════════════ -->
+  <script>
+    const CONFIG = {
+      businessName:   "Mon Business",
+      productName:    "Formation Pack Premium",
+      productDesc:    "1 accès · 12 mois · Certificat inclus",
+      amount:         10000,                        // ← Montant en XOF
+
+      // FedaPay — https://fedapay.com → Paramètres → Clés API
+      fedapay_public_key: "pk_sandbox_VOTRE_CLE_FEDAPAY",
+      fedapay_env:        "sandbox",  // "live" en production
+
+      // CinetPay — https://cinetpay.com → Mon compte → Mes clés
+      cinetpay_apikey:    "VOTRE_API_KEY_CINETPAY",
+      cinetpay_site_id:   "VOTRE_SITE_ID_CINETPAY",
+      cinetpay_return_url:"",
+      cinetpay_notify_url:"",
+
+      // Frais par opérateur (%)
+      fees: { mtn:3, moov:3, orange:3, wave:2.5, card:1.5 }
+    };
+  </script>
+
+  <style>
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    :root{
+      --green:#1D9E75;
+      --green-dark:#0F6E56;
+      --green-light:#E1F5EE;
+      --gray-bg:#F4F6F4;
+      --border:#E8ECE8;
+      --radius:14px;
+      --radius-sm:10px;
+    }
+    body{
+      font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+      background:var(--gray-bg);min-height:100vh;
+      padding:1.5rem 1rem 4rem;color:#111;
+    }
+    .wrap{max-width:440px;margin:0 auto}
+
+    .header{text-align:center;margin-bottom:1.75rem}
+    .logo-ring{
+      width:64px;height:64px;border-radius:20px;
+      background:linear-gradient(135deg,var(--green),var(--green-dark));
+      display:flex;align-items:center;justify-content:center;
+      margin:0 auto 14px;box-shadow:0 4px 14px rgba(29,158,117,.35);
+    }
+    .logo-ring svg{width:30px;height:30px;stroke:#fff;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+    .header h1{font-size:21px;font-weight:700;color:#111}
+    .header p{font-size:13px;color:#666;margin-top:4px}
+    .secure-pill{
+      display:inline-flex;align-items:center;gap:5px;
+      background:var(--green-light);color:var(--green-dark);
+      font-size:11px;font-weight:700;padding:5px 14px;
+      border-radius:20px;margin-top:10px;letter-spacing:.3px;
+    }
+    .secure-pill svg{width:11px;height:11px;stroke:var(--green-dark);fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+
+    .amount-block{
+      background:var(--green-dark);border-radius:var(--radius);
+      padding:1.5rem;margin-bottom:1rem;position:relative;overflow:hidden;
+    }
+    .amount-block::before{content:'';position:absolute;top:-40px;right:-40px;width:140px;height:140px;border-radius:50%;background:rgba(255,255,255,.07)}
+    .amount-block::after{content:'';position:absolute;bottom:-50px;left:-30px;width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.04)}
+    .amount-top{display:flex;justify-content:space-between;align-items:flex-start;position:relative}
+    .amount-product{font-size:13px;color:rgba(255,255,255,.75);margin-bottom:6px}
+    .amount-main{font-size:40px;font-weight:700;color:#fff;letter-spacing:-1.5px}
+    .amount-main span{font-size:17px;font-weight:400;opacity:.85}
+    .ref-badge{background:rgba(255,255,255,.15);color:rgba(255,255,255,.9);font-size:11px;padding:4px 10px;border-radius:10px;white-space:nowrap;font-family:monospace}
+    .amount-desc{font-size:12px;color:rgba(255,255,255,.65);margin-top:10px;position:relative}
+
+    .card{background:#fff;border-radius:var(--radius);padding:1.25rem;margin-bottom:1rem;box-shadow:0 2px 16px rgba(0,0,0,.07)}
+    .section-label{font-size:11px;font-weight:700;color:#999;text-transform:uppercase;letter-spacing:.7px;margin-bottom:14px}
+
+    .field{margin-bottom:13px}
+    .field:last-child{margin-bottom:0}
+    .field label{display:block;font-size:12px;color:#555;margin-bottom:5px;font-weight:600}
+    .field input{
+      width:100%;height:44px;padding:0 13px;
+      border:1.5px solid var(--border);border-radius:var(--radius-sm);
+      background:#FAFAFA;color:#111;font-size:14px;
+      font-family:inherit;outline:none;transition:border-color .15s,box-shadow .15s;
+    }
+    .field input:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(29,158,117,.1);background:#fff}
+    .field input::placeholder{color:#bbb}
+    .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+    .methods-tabs{display:flex;gap:6px;margin-bottom:14px;background:#F0F2F0;border-radius:12px;padding:4px}
+    .tab-btn{
+      flex:1;padding:9px 4px;border:none;border-radius:9px;
+      background:transparent;font-family:inherit;font-size:12px;
+      font-weight:600;color:#888;cursor:pointer;transition:all .15s;
+    }
+    .tab-btn.active{background:#fff;color:#111;box-shadow:0 1px 5px rgba(0,0,0,.1)}
+
+    .methods-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+    .method-card{
+      border:1.5px solid var(--border);border-radius:12px;padding:12px 10px;
+      cursor:pointer;background:#fff;transition:all .15s;
+      display:flex;align-items:center;gap:10px;
+    }
+    .method-card:hover{border-color:var(--green);background:#F8FDFB}
+    .method-card.active{border:2px solid var(--green);background:var(--green-light)}
+    .method-logo{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:20px;flex-shrink:0}
+    .method-info{flex:1;min-width:0}
+    .method-name{font-size:13px;font-weight:600;color:#111}
+    .method-detail{font-size:11px;color:#888;margin-top:1px}
+    .method-card.active .method-name{color:var(--green-dark)}
+    .method-card.active .method-detail{color:var(--green)}
+    .check-circle{
+      width:20px;height:20px;border-radius:50%;border:1.5px solid var(--border);
+      flex-shrink:0;display:flex;align-items:center;justify-content:center;transition:all .15s;
+    }
+    .method-card.active .check-circle{background:var(--green);border-color:var(--green)}
+    .check-circle svg{width:10px;height:10px;stroke:#fff;fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;opacity:0;transition:opacity .15s}
+    .method-card.active .check-circle svg{opacity:1}
+
+    .card-panel{display:none}
+    .card-panel.show{display:block}
+    .card-number-wrap{position:relative}
+    .card-number-wrap input{padding-left:50px;letter-spacing:1.5px}
+    .card-icon{position:absolute;left:13px;top:50%;transform:translateY(-50%);width:26px;height:18px;border-radius:4px;background:#1a1a2e;display:flex;align-items:center;justify-content:center}
+    .card-icon svg{width:14px;height:10px;stroke:#fff;fill:none;stroke-width:1.5}
+
+    .divider{height:1px;background:#F0F2F0;margin:13px 0}
+    .fee-row{display:flex;justify-content:space-between;padding:4px 0;font-size:13px}
+    .fee-row span:first-child{color:#777}
+    .fee-row span:last-child{color:#111;font-weight:600}
+    .total-row{display:flex;justify-content:space-between;padding:4px 0;font-size:15px;font-weight:700}
+    .total-row span:last-child{color:var(--green)}
+
+    .pay-btn{
+      width:100%;height:54px;background:var(--green);color:#fff;
+      border:none;border-radius:var(--radius);font-family:inherit;
+      font-size:16px;font-weight:700;cursor:pointer;
+      display:flex;align-items:center;justify-content:center;gap:8px;
+      transition:all .15s;box-shadow:0 4px 14px rgba(29,158,117,.4);
+    }
+    .pay-btn:hover{background:var(--green-dark)}
+    .pay-btn:active{transform:scale(.98)}
+    .pay-btn:disabled{opacity:.7;cursor:not-allowed}
+    .pay-btn svg{width:18px;height:18px;stroke:#fff;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+
+    .foot-note{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:14px;font-size:11px;color:#aaa}
+    .foot-note svg{width:12px;height:12px;stroke:#aaa;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+    .poweredby{text-align:center;margin-top:8px;font-size:10px;color:#ccc;letter-spacing:.3px}
+
+    .spinner{width:20px;height:20px;border:2.5px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite;display:none}
+    @keyframes spin{to{transform:rotate(360deg)}}
+
+    .success-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);align-items:center;justify-content:center;z-index:999;padding:1.5rem}
+    .success-box{background:#fff;border-radius:20px;padding:2.25rem 1.75rem;text-align:center;max-width:320px;width:100%;box-shadow:0 20px 60px rgba(0,0,0,.2)}
+    .check-anim{width:72px;height:72px;border-radius:50%;background:var(--green-light);display:flex;align-items:center;justify-content:center;margin:0 auto 1rem}
+    .check-anim svg{width:34px;height:34px;stroke:var(--green);fill:none;stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
+    .success-box h2{font-size:19px;font-weight:700;margin-bottom:8px;color:#111}
+    .success-box p{font-size:13px;color:#666;line-height:1.6;margin-bottom:1rem}
+    .success-ref{background:#F4F6F4;border-radius:8px;padding:8px 14px;font-size:12px;color:#555;margin-bottom:1.5rem;display:inline-block;font-family:monospace}
+    .ok-btn{width:100%;height:46px;background:var(--green);color:#fff;border:none;border-radius:12px;font-family:inherit;font-size:14px;font-weight:700;cursor:pointer;transition:background .15s}
+    .ok-btn:hover{background:var(--green-dark)}
+
+    input.error{border-color:#E24B4A !important;background:#FFF5F5 !important}
+  </style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="header">
+    <div class="logo-ring">
+      <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+    </div>
+    <h1 id="businessName">Mon Business</h1>
+    <p>Finalisez votre paiement en toute sécurité</p>
+    <div class="secure-pill">
+      <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      Paiement 100% sécurisé
+    </div>
+  </div>
+
+  <div class="amount-block">
+    <div class="amount-top">
+      <div>
+        <div class="amount-product" id="productName"></div>
+        <div class="amount-main"><span>XOF </span><span id="amountDisplay"></span></div>
+      </div>
+      <div class="ref-badge" id="refDisplay"></div>
+    </div>
+    <div class="amount-desc" id="productDesc"></div>
+  </div>
+
+  <div class="card">
+    <div class="section-label">Vos informations</div>
+    <div class="field"><label>Nom complet *</label><input type="text" id="fname" placeholder="Ex : Kofi Mensah" /></div>
+    <div class="field"><label>Numéro de téléphone *</label><input type="tel" id="fphone" placeholder="Ex : 97 00 00 00" /></div>
+    <div class="field"><label>Adresse email</label><input type="email" id="femail" placeholder="vous@email.com" /></div>
+  </div>
+
+  <div class="card">
+    <div class="section-label">Mode de paiement</div>
+
+    <div class="methods-tabs">
+      <button class="tab-btn active" onclick="switchTab('mobile',this)">📱 Mobile Money</button>
+      <button class="tab-btn" onclick="switchTab('card',this)">💳 Carte bancaire</button>
+    </div>
+
+    <div id="panel-mobile">
+      <div class="methods-grid">
+        <div class="method-card active" onclick="selectMethod(this,'MTN MoMo','mtn')">
+          <div class="method-logo" style="background:#FFF3CD">🟡</div>
+          <div class="method-info"><div class="method-name">MTN MoMo</div><div class="method-detail">MTN Mobile Money</div></div>
+          <div class="check-circle"><svg viewBox="0 0 12 10"><polyline points="1 5 4.5 8.5 11 1"/></svg></div>
+        </div>
+        <div class="method-card" onclick="selectMethod(this,'Moov Money','moov')">
+          <div class="method-logo" style="background:#E3F0FF">🔵</div>
+          <div class="method-info"><div class="method-name">Moov Money</div><div class="method-detail">Moov Africa</div></div>
+          <div class="check-circle"><svg viewBox="0 0 12 10"><polyline points="1 5 4.5 8.5 11 1"/></svg></div>
+        </div>
+        <div class="method-card" onclick="selectMethod(this,'Wave','wave')">
+          <div class="method-logo" style="background:#E0F4FF">🌊</div>
+          <div class="method-info"><div class="method-name">Wave</div><div class="method-detail">Wave Mobile Money</div></div>
+          <div class="check-circle"><svg viewBox="0 0 12 10"><polyline points="1 5 4.5 8.5 11 1"/></svg></div>
+        </div>
+        <div class="method-card" onclick="selectMethod(this,'Orange Money','orange')">
+          <div class="method-logo" style="background:#FFF0E0">🟠</div>
+          <div class="method-info"><div class="method-name">Orange Money</div><div class="method-detail">Orange CI / BJ</div></div>
+          <div class="check-circle"><svg viewBox="0 0 12 10"><polyline points="1 5 4.5 8.5 11 1"/></svg></div>
+        </div>
+      </div>
+    </div>
+
+    <div id="panel-card" class="card-panel">
+      <div class="field">
+        <label>Numéro de carte</label>
+        <div class="card-number-wrap">
+          <div class="card-icon"><svg viewBox="0 0 20 14"><rect x="1" y="1" width="18" height="12" rx="2"/><line x1="1" y1="5" x2="19" y2="5"/></svg></div>
+          <input type="text" id="cardnum" placeholder="0000  0000  0000  0000" maxlength="19" oninput="formatCard(this)" />
+        </div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>Expiration</label><input type="text" id="expiry" placeholder="MM / AA" maxlength="7" oninput="formatExpiry(this)" /></div>
+        <div class="field"><label>CVV</label><input type="password" id="cvv" placeholder="•••" maxlength="4" /></div>
+      </div>
+      <div class="field"><label>Nom sur la carte</label><input type="text" id="cardname" placeholder="NOM PRÉNOM" style="text-transform:uppercase" /></div>
+    </div>
+
+    <div class="divider"></div>
+    <div class="fee-row"><span>Sous-total</span><span id="subtotalDisplay"></span></div>
+    <div class="fee-row"><span>Frais de traitement</span><span id="feeDisplay"></span></div>
+    <div class="divider"></div>
+    <div class="total-row"><span>Total à payer</span><span id="totalDisplay"></span></div>
+  </div>
+
+  <button class="pay-btn" id="payBtn" onclick="handlePay()">
+    <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+    <span id="payBtnText"></span>
+    <div class="spinner" id="spinner"></div>
+  </button>
+
+  <div class="foot-note">
+    <svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+    Connexion SSL 256-bit — Données cryptées
+  </div>
+  <div class="poweredby">Propulsé par FedaPay &amp; CinetPay</div>
+</div>
+
+<div class="success-overlay" id="successOverlay">
+  <div class="success-box">
+    <div class="check-anim">
+      <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+    </div>
+    <h2>Paiement confirmé !</h2>
+    <p>Votre transaction a été traitée avec succès via <strong id="usedMethod"></strong>.</p>
+    <div class="success-ref" id="txRef"></div>
+    <p style="font-size:12px;color:#888;margin-bottom:1.4rem">Un reçu a été envoyé à votre numéro / email.</p>
+    <button class="ok-btn" onclick="closeSuccess()">Retour à l'accueil</button>
+  </div>
+</div>
+
+<script>
+  let activeMethod = 'MTN MoMo';
+  let activeKey    = 'mtn';
+  let activeTab    = 'mobile';
+
+  function fmt(n){ return Number(n).toLocaleString('fr-FR'); }
+
+  function init() {
+    document.getElementById('businessName').textContent  = CONFIG.businessName;
+    document.getElementById('productName').textContent   = CONFIG.productName;
+    document.getElementById('productDesc').textContent   = CONFIG.productDesc;
+    document.getElementById('refDisplay').textContent    = 'REF-' + Date.now().toString().slice(-8);
+    document.getElementById('amountDisplay').textContent = fmt(CONFIG.amount);
+    updateFees('mtn');
+  }
+
+  function updateFees(key) {
+    const pct   = CONFIG.fees[key] || 3;
+    const fee   = Math.round(CONFIG.amount * pct / 100);
+    const total = CONFIG.amount + fee;
+    document.getElementById('subtotalDisplay').textContent = fmt(CONFIG.amount) + ' XOF';
+    document.getElementById('feeDisplay').textContent      = fmt(fee) + ' XOF (' + pct + '%)';
+    document.getElementById('totalDisplay').textContent    = fmt(total) + ' XOF';
+    document.getElementById('payBtnText').textContent      = 'Payer ' + fmt(total) + ' XOF';
+  }
+
+  function switchTab(tab, btn) {
+    activeTab = tab;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('panel-mobile').style.display = tab === 'mobile' ? '' : 'none';
+    document.getElementById('panel-card').classList.toggle('show', tab === 'card');
+    if (tab === 'card') {
+      activeMethod = 'Carte bancaire'; activeKey = 'card';
+      document.querySelectorAll('.method-card').forEach(c => c.classList.remove('active'));
+      updateFees('card');
+    } else {
+      document.querySelector('.method-card').classList.add('active');
+      activeMethod = 'MTN MoMo'; activeKey = 'mtn';
+      updateFees('mtn');
+    }
+  }
+
+  function selectMethod(el, name, key) {
+    document.querySelectorAll('.method-card').forEach(c => c.classList.remove('active'));
+    el.classList.add('active');
+    activeMethod = name; activeKey = key;
+    updateFees(key);
+  }
+
+  function formatCard(input) {
+    let v = input.value.replace(/\D/g,'').substring(0,16);
+    input.value = v.replace(/(.{4})/g,'$1  ').trim();
+  }
+
+  function formatExpiry(input) {
+    let v = input.value.replace(/\D/g,'');
+    if(v.length >= 3) v = v.substring(0,2) + ' / ' + v.substring(2,4);
+    input.value = v;
+  }
+
+  function validate() {
+    let ok = true;
+    ['fname','fphone'].forEach(id => {
+      const f = document.getElementById(id);
+      f.classList.remove('error');
+      if(!f.value.trim()){ f.classList.add('error'); ok = false; }
+    });
+    if(activeTab === 'card') {
+      ['cardnum','expiry','cvv'].forEach(id => {
+        const f = document.getElementById(id);
+        f.classList.remove('error');
+        if(!f.value.trim()){ f.classList.add('error'); ok = false; }
+      });
+    }
+    return ok;
+  }
+
+  function setLoading(on) {
+    const btn = document.getElementById('payBtn');
+    document.getElementById('spinner').style.display  = on ? 'block' : 'none';
+    document.getElementById('payBtnText').style.opacity = on ? '0' : '1';
+    btn.disabled = on;
+  }
+
+  function resetBtn() { setLoading(false); }
+
+  /* ── FedaPay (MTN, Moov, Orange, Carte) ── */
+  function payWithFedaPay() {
+    const pct   = CONFIG.fees[activeKey] || 3;
+    const total = CONFIG.amount + Math.round(CONFIG.amount * pct / 100);
+    const names = document.getElementById('fname').value.trim().split(' ');
+
+    /* Activez ce bloc avec vos vraies clés FedaPay :
+    FedaPay.init({
+      public_key: CONFIG.fedapay_public_key,
+      transaction: { amount: total, description: CONFIG.productName },
+      customer: {
+        firstname: names[0] || '',
+        lastname: names.slice(1).join(' ') || '',
+        email: document.getElementById('femail').value.trim() || undefined,
+        phone_number: { number: document.getElementById('fphone').value.trim(), country: 'BJ' }
+      },
+      onComplete: function(resp) {
+        if(resp.reason === FedaPay.DIALOG_DISMISSED) resetBtn();
+        else showSuccess(resp.transaction ? resp.transaction.id : '');
+      }
+    }).open();
+    return; */
+
+    simulatePayment();
+  }
+
+  /* ── CinetPay (Wave) ── */
+  function payWithCinetPay() {
+    const pct   = CONFIG.fees['wave'] || 2.5;
+    const total = CONFIG.amount + Math.round(CONFIG.amount * pct / 100);
+
+    /* Activez ce bloc avec vos vraies clés CinetPay :
+    CinetPay.setConfig({
+      apikey: CONFIG.cinetpay_apikey,
+      site_id: CONFIG.cinetpay_site_id,
+      notify_url: CONFIG.cinetpay_notify_url,
+      return_url: CONFIG.cinetpay_return_url,
+      mode: 'PRODUCTION',
+    });
+    CinetPay.getCheckout({
+      transaction_id: 'TXN-' + Date.now(),
+      amount: total,
+      currency: 'XOF',
+      channels: 'WAVE',
+      description: CONFIG.productName,
+      customer_name: document.getElementById('fname').value.trim(),
+      customer_phone: document.getElementById('fphone').value.trim(),
+      customer_email: document.getElementById('femail').value.trim() || 'client@email.com',
+    });
+    CinetPay.waitResponse(function(data){
+      if(data.status === 'ACCEPTED') showSuccess(data.data.transaction_id);
+      else resetBtn();
+    });
+    return; */
+
+    simulatePayment();
+  }
+
+  function handlePay() {
+    if(!validate()) return;
+    setLoading(true);
+    if(activeKey === 'wave') payWithCinetPay();
+    else payWithFedaPay();
+  }
+
+  function simulatePayment() {
+    setTimeout(function(){
+      showSuccess('TXN-' + Date.now().toString().slice(-8));
+    }, 2200);
+  }
+
+  function showSuccess(txId) {
+    resetBtn();
+    document.getElementById('usedMethod').textContent = activeMethod;
+    document.getElementById('txRef').textContent      = txId;
+    document.getElementById('successOverlay').style.display = 'flex';
+  }
+
+  function closeSuccess() {
+    document.getElementById('successOverlay').style.display = 'none';
+    ['fname','fphone','femail'].forEach(id => document.getElementById(id).value = '');
+  }
+
+  init();
+</script>
+</body>
+</html>
